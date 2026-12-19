@@ -1,0 +1,83 @@
+{
+  "title": "自然拼读进阶训练营 · 快乐听",
+  "generatedAt": "2026-12-19T07:00:53.666814+00:00",
+  "totalSlots": 45,
+  "availableSlots": 45,
+  "days": {
+    "a_e": {
+      "1": "audio/a_e1.m4a",
+      "2": "audio/a_e2.m4a",
+      "3": "audio/a_e3.m4a"
+    },
+    "i_e": {
+      "1": "audio/i_e1.m4a",
+      "2": "audio/i_e2.m4a",
+      "3": "audio/i_e3.m4a"
+    },
+    "o_e": {
+      "1": "audio/o_e1.m4a",
+      "2": "audio/o_e2.m4a",
+      "3": "audio/o_e3.m4a"
+    },
+    "u_e": {
+      "1": "audio/u_e1.m4a",
+      "2": "audio/u_e2.m4a",
+      "3": "audio/u_e3.m4a"
+    },
+    "ai_ay": {
+      "1": "audio/ai%20ay1.m4a",
+      "2": "audio/ai%20ay2.m4a",
+      "3": "audio/ai%20ay3.m4a"
+    },
+    "ee_ea": {
+      "1": "audio/ee%20ea1.m4a",
+      "2": "audio/ee%20ea2.m4a",
+      "3": "audio/ee%20ea3.m4a"
+    },
+    "oa_ow": {
+      "1": "audio/oa%20ow1.m4a",
+      "2": "audio/oa%20ow2.m4a",
+      "3": "audio/oa%20ow3.m4a"
+    },
+    "igh_y": {
+      "1": "audio/igh%20y1.m4a",
+      "2": "audio/igh%20y2.m4a",
+      "3": "audio/igh%20y3.m4a"
+    },
+    "oo_long": {
+      "1": "audio/oo%E9%95%BF1.m4a",
+      "2": "audio/oo%E9%95%BF2.m4a",
+      "3": "audio/oo%E9%95%BF3.m4a"
+    },
+    "oo_short": {
+      "1": "audio/oo%E7%9F%AD1.m4a",
+      "2": "audio/oo%E7%9F%AD2.m4a",
+      "3": "audio/oo%E7%9F%AD3.m4a"
+    },
+    "ar": {
+      "1": "audio/ar1.m4a",
+      "2": "audio/ar2.m4a",
+      "3": "audio/ar3.m4a"
+    },
+    "or": {
+      "1": "audio/or1.m4a",
+      "2": "audio/or2.m4a",
+      "3": "audio/or3.m4a"
+    },
+    "er": {
+      "1": "audio/er1.m4a",
+      "2": "audio/er2.m4a",
+      "3": "audio/er3.m4a"
+    },
+    "ir": {
+      "1": "audio/ir1.m4a",
+      "2": "audio/ir2.m4a",
+      "3": "audio/ir3.m4a"
+    },
+    "ur": {
+      "1": "audio/ur1.m4a",
+      "2": "audio/ur2.m4a",
+      "3": "audio/ur3.m4a"
+    }
+  }
+}
