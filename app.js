@@ -2,6 +2,8 @@
   'use strict';
 
   const SPEEDS = [0.75, 1, 1.25];
+  const AUDIO_VERSION = '20261230';
+  const REPO_NAME = 'phonics-advanced-audio';
 
   const LEVEL_GROUPS = [
     { id: 'L5', title: 'Level 5 · Magic e（魔法 e）', cls: 'lvl-5' },
@@ -94,14 +96,39 @@
     return DAYS[0];
   }
 
-  function getAudioPath(dayKey, slot) {
+  function getAudioRelPath(dayKey, slot) {
     const entry = manifest.days && manifest.days[dayKey];
     const rel = entry && entry[slot];
-    return rel ? `./${rel.replace(/^\.\//, '')}` : null;
+    return rel ? rel.replace(/^\.\//, '') : null;
+  }
+
+  function buildCandidateUrls(relPath) {
+    if (!relPath) return [];
+    const clean = relPath.replace(/^\.\//, '');
+    const q = `?v=${AUDIO_VERSION}`;
+    const list = [`./${clean}${q}`];
+    const host = window.location.hostname || '';
+    if ((window.location.protocol === 'https:' || window.location.protocol === 'http:') && host.endsWith('github.io')) {
+      list.push(`https://fastly.jsdelivr.net/gh/XESGuangzhou/${REPO_NAME}@main/${clean}${q}`);
+      list.push(`https://cdn.jsdelivr.net/gh/XESGuangzhou/${REPO_NAME}@main/${clean}${q}`);
+    }
+    return list;
+  }
+
+  function getAudioPath(dayKey, slot) {
+    const rel = getAudioRelPath(dayKey, slot);
+    return rel ? `./${rel}?v=${AUDIO_VERSION}` : null;
   }
 
   function hasAnyAudio(dayKey) {
-    return Boolean(getAudioPath(dayKey, '1') || getAudioPath(dayKey, '2') || getAudioPath(dayKey, '3'));
+    return Boolean(getAudioRelPath(dayKey, '1') || getAudioRelPath(dayKey, '2') || getAudioRelPath(dayKey, '3'));
+  }
+
+  function setCardStatus(slot, message, isError = false) {
+    const ui = cardRefs[slot];
+    if (!ui) return;
+    ui.status.textContent = message || '';
+    ui.status.classList.toggle('is-error', Boolean(message && isError));
   }
 
   function stopSlot(slot, resetTime = false) {
@@ -129,17 +156,27 @@
     for (const sec of SECTIONS) {
       stopSlot(sec.slot, resetTime);
       if (audioPool[sec.slot]) {
-        audioPool[sec.slot].removeAttribute('src');
-        audioPool[sec.slot].load();
+        const old = audioPool[sec.slot];
+        old._disposed = true;
+        old.pause();
+        old.removeAttribute('src');
+        try { old.load(); } catch {}
         delete audioPool[sec.slot];
       }
     }
     activeSlot = null;
   }
 
+  function formatErrorMessage(audio) {
+    const code = audio && audio.error ? audio.error.code : 0;
+    if (code === 2) return '音频加载失败（网络异常），请检查网络后点播放重试';
+    if (code === 3 || code === 4) return '音频解码失败，请点播放重试或换浏览器打开';
+    return '音频加载失败，请检查网络后点播放重试';
+  }
+
   function ensureAudio(slot) {
-    const src = getAudioPath(currentDayObj.key, slot);
-    if (!src) return null;
+    const rel = getAudioRelPath(currentDayObj.key, slot);
+    if (!rel) return null;
 
     if (!audioPool[slot]) {
       const audio = new Audio();
@@ -147,18 +184,44 @@
       audio.playsInline = true;
       audio.setAttribute('playsinline', '');
       audio.setAttribute('webkit-playsinline', '');
-      audio.src = src;
+      audio._disposed = false;
+      audio._sources = buildCandidateUrls(rel);
+      audio._sourceIdx = 0;
+      audio._failedAll = false;
+      audio.src = audio._sources[0];
       audio.loop = slotSettings[slot].loop;
       audio.playbackRate = slotSettings[slot].rate;
 
       audio.addEventListener('loadedmetadata', () => {
+        if (audio._disposed) return;
+        audio.playbackRate = slotSettings[slot].rate;
         const ui = cardRefs[slot];
         if (ui && Number.isFinite(audio.duration)) {
           ui.durTime.textContent = formatTime(audio.duration);
         }
       });
 
+      audio.addEventListener('playing', () => {
+        if (audio._disposed) return;
+        audio.playbackRate = slotSettings[slot].rate;
+        setCardStatus(slot, '', false);
+      });
+
+      audio.addEventListener('canplay', () => {
+        if (audio._disposed) return;
+        const ui = cardRefs[slot];
+        if (activeSlot === slot && ui && !ui.status.classList.contains('is-error')) {
+          setCardStatus(slot, '', false);
+        }
+      });
+
+      audio.addEventListener('waiting', () => {
+        if (audio._disposed || activeSlot !== slot) return;
+        setCardStatus(slot, '正在加载音频…', false);
+      });
+
       audio.addEventListener('timeupdate', () => {
+        if (audio._disposed) return;
         const ui = cardRefs[slot];
         if (!ui || ui.isSeeking) return;
         const dur = audio.duration;
@@ -169,16 +232,36 @@
       });
 
       audio.addEventListener('ended', () => {
+        if (audio._disposed) return;
         if (!audio.loop) stopSlot(slot, true);
       });
 
       audio.addEventListener('error', () => {
-        const ui = cardRefs[slot];
-        stopSlot(slot, false);
-        if (ui) {
-          ui.status.textContent = '音频加载失败，请稍后重试';
-          ui.status.classList.add('is-error');
+        if (audio._disposed) return;
+        if (audio._sourceIdx + 1 < audio._sources.length) {
+          audio._sourceIdx += 1;
+          setCardStatus(slot, '正在切换备用线路加载…', false);
+          audio.src = audio._sources[audio._sourceIdx];
+          audio.loop = slotSettings[slot].loop;
+          audio.playbackRate = slotSettings[slot].rate;
+          audio.load();
+          if (activeSlot === slot) {
+            const p = audio.play();
+            if (p && typeof p.catch === 'function') {
+              p.catch(err => {
+                if (audio._disposed) return;
+                if (err && err.name === 'NotAllowedError') {
+                  stopSlot(slot, false);
+                  setCardStatus(slot, '已切换备用线路，请再点一次播放', false);
+                }
+              });
+            }
+          }
+          return;
         }
+        audio._failedAll = true;
+        stopSlot(slot, false);
+        setCardStatus(slot, formatErrorMessage(audio), true);
       });
 
       audioPool[slot] = audio;
@@ -186,7 +269,7 @@
     return audioPool[slot];
   }
 
-  async function togglePlay(slot) {
+  function togglePlay(slot) {
     const ui = cardRefs[slot];
     if (!ui || ui.disabled) return;
 
@@ -195,28 +278,51 @@
 
     if (activeSlot === slot && !audio.paused) {
       stopSlot(slot, false);
+      setCardStatus(slot, '', false);
       return;
     }
 
     for (const sec of SECTIONS) {
-      if (sec.slot !== slot) stopSlot(sec.slot, false);
+      if (sec.slot !== slot) {
+        stopSlot(sec.slot, false);
+        const otherUi = cardRefs[sec.slot];
+        if (otherUi && !otherUi.status.classList.contains('is-error')) {
+          setCardStatus(sec.slot, '', false);
+        }
+      }
     }
 
-    ui.status.textContent = '';
-    ui.status.classList.remove('is-error');
+    if (audio._failedAll || audio.error) {
+      audio._failedAll = false;
+      audio._sourceIdx = 0;
+      audio.src = `${audio._sources[0]}&r=${Date.now()}`;
+      audio.load();
+    }
+
+    setCardStatus(slot, audio.readyState < 3 ? '正在加载音频…' : '', false);
     audio.playbackRate = slotSettings[slot].rate;
     audio.loop = slotSettings[slot].loop;
 
-    try {
-      await audio.play();
-      activeSlot = slot;
-      ui.card.classList.add('is-playing');
-      ui.playBtn.innerHTML = ICON_PAUSE;
-      ui.playBtn.setAttribute('aria-label', `暂停${ui.section.title}`);
-    } catch {
-      stopSlot(slot, false);
-      ui.status.textContent = '音频暂时无法播放，请再点一次试试';
-      ui.status.classList.add('is-error');
+    activeSlot = slot;
+    ui.card.classList.add('is-playing');
+    ui.playBtn.innerHTML = ICON_PAUSE;
+    ui.playBtn.setAttribute('aria-label', `暂停${ui.section.title}`);
+
+    const promise = audio.play();
+    if (promise && typeof promise.catch === 'function') {
+      promise.catch(err => {
+        if (audio._disposed || activeSlot !== slot) return;
+        if (err && err.name === 'NotAllowedError') {
+          stopSlot(slot, false);
+          setCardStatus(slot, '音频暂时无法播放，请再点一次试试', true);
+          return;
+        }
+        if (audio._sourceIdx + 1 < audio._sources.length || audio._failedAll) {
+          return;
+        }
+        stopSlot(slot, false);
+        setCardStatus(slot, '音频暂时无法播放，请再点一次试试', true);
+      });
     }
   }
 
@@ -360,6 +466,7 @@
         ui.isSeeking = false;
       };
       ui.slider.addEventListener('pointerdown', startSeek);
+      ui.slider.addEventListener('touchstart', startSeek, { passive: true });
       ui.slider.addEventListener('input', () => {
         const audio = audioPool[sec.slot];
         if (audio && Number.isFinite(audio.duration) && audio.duration > 0) {
@@ -367,6 +474,7 @@
         }
       });
       ui.slider.addEventListener('change', applySeek);
+      ui.slider.addEventListener('touchend', applySeek);
 
       cardRefs[sec.slot] = ui;
       cardsContainerEl.appendChild(card);
@@ -401,13 +509,18 @@
     }
   }
 
-  async function init() {
-    try {
-      const res = await fetch('./audio-manifest.json', { cache: 'no-cache' });
-      if (res.ok) manifest = await res.json();
-    } catch {
-      manifest = { days: {} };
+  async function fetchManifest() {
+    for (const url of buildCandidateUrls('audio-manifest.json')) {
+      try {
+        const res = await fetch(url, { cache: 'no-cache' });
+        if (res.ok) return await res.json();
+      } catch {}
     }
+    return { days: {} };
+  }
+
+  async function init() {
+    manifest = await fetchManifest();
     currentDayObj = getInitialDay();
     renderDayGroups();
     updateBanner();
